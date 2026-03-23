@@ -1,0 +1,301 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum RecordStatus {
+  active
+  inactive
+  draft
+  error
+}
+
+enum AutomationLevel {
+  manual
+  semi_auto
+  auto
+  full_auto
+  custom
+}
+
+enum PricingMode {
+  hidden_price
+  price_range
+  exact_price
+}
+
+enum ConversationStatus {
+  active
+  ended
+  error
+}
+
+enum LeadStatus {
+  new
+  contacted
+  qualified
+  closed
+}
+
+enum CtaType {
+  open_url
+  lead_form
+  call
+  catalog
+}
+
+enum ScopeType {
+  global
+  category
+  product
+}
+
+enum IngestionJobType {
+  crawl
+  pdf_upload
+  reindex
+  full_sync
+}
+
+enum IngestionJobStatus {
+  queued
+  running
+  success
+  failed
+}
+
+model Category {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String   @db.VarChar(255)
+  slug        String   @unique @db.VarChar(255)
+  description String?
+  priority    Int      @default(0)
+  status      RecordStatus @default(active)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  products Product[]
+  faqs     Faq[]
+
+  @@map("categories")
+}
+
+model Product {
+  id                  String           @id @default(uuid()) @db.Uuid
+  categoryId          String           @map("category_id") @db.Uuid
+  name                String           @db.VarChar(255)
+  slug                String           @unique @db.VarChar(255)
+  summary             String
+  detailedDescription String?          @map("detailed_description")
+  useCases            Json             @map("use_cases")
+  automationLevel     AutomationLevel  @map("automation_level")
+  pricingMode         PricingMode      @map("pricing_mode")
+  priceRangeText      String?          @map("price_range_text") @db.VarChar(255)
+  exactPrice          Decimal?         @map("exact_price") @db.Decimal(18, 2)
+  currency            String           @default("VND") @db.VarChar(16)
+  url                 String
+  status              RecordStatus     @default(active)
+  recommendationTags  Json             @map("recommendation_tags")
+  seoKeywords         Json             @map("seo_keywords")
+  sourcePriority      Int              @default(0) @map("source_priority")
+  createdAt           DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  category        Category      @relation(fields: [categoryId], references: [id])
+  specs           ProductSpec[]
+  assets          ProductAsset[]
+  interestedLeads Lead[]        @relation("InterestProduct")
+
+  @@map("products")
+}
+
+model ProductSpec {
+  id        String   @id @default(uuid()) @db.Uuid
+  productId String   @map("product_id") @db.Uuid
+  specKey   String   @map("spec_key") @db.VarChar(128)
+  specLabel String   @map("spec_label") @db.VarChar(255)
+  specValue String   @map("spec_value") @db.VarChar(255)
+  specUnit  String?  @map("spec_unit") @db.VarChar(64)
+  specOrder Int      @default(0) @map("spec_order")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  product Product @relation(fields: [productId], references: [id])
+
+  @@map("product_specs")
+}
+
+model ProductAsset {
+  id        String   @id @default(uuid()) @db.Uuid
+  productId String   @map("product_id") @db.Uuid
+  assetType String   @map("asset_type") @db.VarChar(32)
+  title     String   @db.VarChar(255)
+  url       String
+  isPrimary Boolean  @default(false) @map("is_primary")
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  product Product @relation(fields: [productId], references: [id])
+
+  @@map("product_assets")
+}
+
+model Faq {
+  id         String       @id @default(uuid()) @db.Uuid
+  question   String
+  answer     String
+  tags       Json
+  categoryId String?      @map("category_id") @db.Uuid
+  status     RecordStatus @default(active)
+  createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  category Category? @relation(fields: [categoryId], references: [id])
+
+  @@map("faqs")
+}
+
+model KnowledgeDocument {
+  id            String       @id @default(uuid()) @db.Uuid
+  sourceType    String       @map("source_type") @db.VarChar(32)
+  title         String       @db.VarChar(255)
+  sourceUrl     String?      @map("source_url")
+  storageUrl    String?      @map("storage_url")
+  pageType      String?      @map("page_type") @db.VarChar(64)
+  language      String       @default("vi") @db.VarChar(16)
+  status        RecordStatus @default(active)
+  contentHash   String       @map("content_hash") @db.VarChar(255)
+  metadata      Json
+  lastIndexedAt DateTime?    @map("last_indexed_at") @db.Timestamptz(6)
+  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  chunks KnowledgeChunk[]
+
+  @@map("knowledge_documents")
+}
+
+model KnowledgeChunk {
+  id         String            @id @default(uuid()) @db.Uuid
+  documentId String            @map("document_id") @db.Uuid
+  chunkIndex Int               @map("chunk_index")
+  content    String
+  tokenCount Int               @map("token_count")
+  metadata   Json
+  embedding  Unsupported("vector")
+  createdAt  DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  document KnowledgeDocument @relation(fields: [documentId], references: [id])
+
+  @@map("knowledge_chunks")
+}
+
+model Conversation {
+  id              String             @id @default(uuid()) @db.Uuid
+  sessionId       String             @unique @map("session_id") @db.VarChar(255)
+  userFingerprint String?            @map("user_fingerprint") @db.VarChar(255)
+  topIntent       String?            @map("top_intent") @db.VarChar(64)
+  leadId          String?            @map("lead_id") @db.Uuid
+  sourcePageUrl   String?            @map("source_page_url")
+  locale          String             @default("vi") @db.VarChar(16)
+  status          ConversationStatus @default(active)
+  createdAt       DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  messages ConversationMessage[]
+
+  @@map("conversations")
+}
+
+model ConversationMessage {
+  id             String   @id @default(uuid()) @db.Uuid
+  conversationId String   @map("conversation_id") @db.Uuid
+  role           String   @db.VarChar(32)
+  content        String
+  intent         String?  @db.VarChar(64)
+  confidence     Decimal? @db.Decimal(5, 4)
+  citations      Json?
+  ctas           Json?
+  rawTrace       Json?    @map("raw_trace")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  conversation Conversation @relation(fields: [conversationId], references: [id])
+
+  @@map("conversation_messages")
+}
+
+model Lead {
+  id                String   @id @default(uuid()) @db.Uuid
+  conversationId    String?  @map("conversation_id") @db.Uuid
+  name              String   @db.VarChar(255)
+  phone             String   @db.VarChar(64)
+  email             String?  @db.VarChar(255)
+  companyName       String?  @map("company_name") @db.VarChar(255)
+  interestCategory  String?  @map("interest_category") @db.VarChar(255)
+  interestProductId String?  @map("interest_product_id") @db.Uuid
+  note              String?
+  source            String   @default("chat_widget") @db.VarChar(64)
+  status            LeadStatus @default(new)
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  interestProduct Product? @relation("InterestProduct", fields: [interestProductId], references: [id])
+
+  @@map("leads")
+}
+
+model CtaConfig {
+  id        String       @id @default(uuid()) @db.Uuid
+  ctaType   CtaType      @map("cta_type")
+  label     String       @db.VarChar(255)
+  value     String
+  scopeType ScopeType    @map("scope_type")
+  scopeId   String?      @map("scope_id") @db.Uuid
+  priority  Int          @default(0)
+  status    RecordStatus @default(active)
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("cta_configs")
+}
+
+model Setting {
+  id        String   @id @default(uuid()) @db.Uuid
+  key       String   @unique @db.VarChar(255)
+  value     Json
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("settings")
+}
+
+model IngestionJob {
+  id         String             @id @default(uuid()) @db.Uuid
+  jobType    IngestionJobType   @map("job_type")
+  status     IngestionJobStatus @default(queued)
+  payload    Json
+  result     Json?
+  startedAt  DateTime?          @map("started_at") @db.Timestamptz(6)
+  finishedAt DateTime?          @map("finished_at") @db.Timestamptz(6)
+  createdAt  DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("ingestion_jobs")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  actorId    String?  @map("actor_id") @db.Uuid
+  actorType  String   @map("actor_type") @db.VarChar(32)
+  action     String   @db.VarChar(255)
+  targetType String   @map("target_type") @db.VarChar(64)
+  targetId   String?  @map("target_id") @db.Uuid
+  metadata   Json
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("audit_logs")
+}

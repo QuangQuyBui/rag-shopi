@@ -1,0 +1,15 @@
+{
+  "name": "rag-shopi",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "test": "node --test",
+    "demo": "node scripts/demo-chat.mjs",
+    "start:api": "node apps/api/src/server.js"
+  }
+}
