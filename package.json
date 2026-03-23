@@ -9,6 +9,7 @@
   ],
   "scripts": {
     "test": "node --test",
-    "demo": "node scripts/demo-chat.mjs"
+    "demo": "node scripts/demo-chat.mjs",
+    "start:api": "node apps/api/src/server.js"
   }
 }
